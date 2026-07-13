@@ -1,0 +1,1351 @@
+---
+title: "Introduction to Data Science Semester Project (Phase 1)"
+subtitle: "Liver Patient Disease Prediction"
+author:
+  - "Member 1"
+  - "Member 2"
+  - "Member 3"
+date: "`r Sys.Date()`"
+output:
+  html_document:
+    toc: true
+    toc_float: true
+    code_folding: hide
+---
+
+```{r setup, include=FALSE}
+set.seed(123)
+
+required_packages <- c(
+  "tidyverse",
+  "skimr",
+  "caret",
+  "GGally",
+  "corrplot",
+  "ggcorrplot",
+  "moments",
+  "e1071",
+  "knitr",
+  "kableExtra",
+  "janitor"
+)
+
+for(pkg in required_packages){
+
+  if(!require(pkg, character.only = TRUE)){
+
+    install.packages(pkg)
+
+    library(pkg, character.only = TRUE)
+
+  }
+
+}
+```
+
+# Introduction
+
+Liver disease is a major public health concern worldwide. It can develop due to excessive alcohol consumption, viral infections, obesity, genetic disorders, or unhealthy lifestyles. Early detection of liver disease allows physicians to begin treatment before permanent liver damage occurs.
+
+Machine learning techniques provide an opportunity to assist medical professionals by analyzing laboratory measurements and identifying patterns associated with liver disease. This project applies the complete data science life cycle to develop a predictive model using a liver patient dataset.
+
+---
+
+# Section 1 – Problem Framing
+
+## Domain Context
+
+The liver performs numerous essential biological functions including detoxification, protein synthesis, metabolism, and bile production. Diseases affecting the liver often remain undetected during early stages because symptoms may not appear until significant damage has occurred. Clinical laboratory tests are therefore important indicators for early diagnosis.
+
+---
+
+## Dataset Background
+
+The Liver Patient Dataset contains demographic information together with laboratory measurements collected from patients undergoing liver disease diagnosis.
+
+Each observation corresponds to one patient.
+
+The target variable is:
+
+**Result**
+
+where
+
+- Positive indicates liver disease.
+- Negative indicates no liver disease.
+
+---
+
+## Research Questions
+
+This project attempts to answer the following research questions:
+
+1. Which laboratory measurements are the strongest indicators of liver disease?
+
+2. How do patient demographics influence liver disease occurrence?
+
+3. Can liver disease be accurately predicted using machine learning techniques?
+
+---
+
+## Dataset Justification
+
+The selected dataset satisfies the project requirements because:
+
+- It contains a large number of observations.
+- It contains both numerical and categorical variables.
+- It includes a clearly defined classification target.
+- Missing values require preprocessing.
+- Multiple laboratory measurements provide opportunities for feature engineering.
+- The dataset is suitable for binary classification.
+
+---
+
+# Section 2 – Data Acquisition & Initial Inspection
+
+## Load Dataset
+
+```{r}
+
+library(readr)
+
+liver <- read_csv("liver1.csv")
+
+head(liver)
+
+```
+
+---
+
+## Clean Column Names
+
+```{r}
+
+names(liver) <- trimws(names(liver))
+
+names(liver)
+
+```
+
+### Observation
+
+Several variables contained unnecessary leading spaces. These were removed to improve code readability and prevent errors during analysis.
+
+---
+
+## First Six Observations
+
+```{r}
+
+head(liver)
+
+```
+
+### Observation
+
+The dataset consists of demographic information together with biochemical measurements collected from liver patients.
+
+---
+
+## Dataset Dimensions
+
+```{r}
+
+dim(liver)
+
+```
+
+### Observation
+
+The dataset contains a large number of observations and predictor variables, making it appropriate for predictive analytics.
+
+---
+
+## Variable Names
+
+```{r}
+
+colnames(liver)
+
+```
+
+### Observation
+
+The dataset contains one target variable (`Result`) and multiple predictor variables describing patient demographics and laboratory test results.
+
+---
+
+## Data Structure
+
+```{r}
+
+str(liver)
+
+```
+
+### Observation
+
+The dataset includes both numerical and categorical variables. Numerical variables represent laboratory measurements, while categorical variables describe patient characteristics such as gender.
+
+---
+
+## Data Types
+
+```{r}
+
+sapply(liver, class)
+
+```
+
+### Observation
+
+Understanding the data type of each variable is essential before preprocessing, encoding, and modelling.
+
+---
+
+## Summary Statistics
+
+```{r}
+
+summary(liver)
+
+```
+
+### Observation
+
+Summary statistics provide an overview of central tendency, spread, minimum and maximum values, and possible outliers.
+
+---
+
+## Detailed Summary
+
+```{r}
+
+skim(liver)
+
+```
+
+### Observation
+
+The skim report provides a comprehensive overview of missing values, unique values, descriptive statistics, and variable distributions.
+
+---
+
+## Missing Values
+
+```{r}
+
+missing_table <-
+
+data.frame(
+
+Variable = names(liver),
+
+MissingValues = colSums(is.na(liver)),
+
+Percentage = round(
+
+100 *
+
+colSums(is.na(liver)) /
+
+nrow(liver),
+
+2
+
+)
+
+)
+
+kable(
+
+missing_table,
+
+caption="Missing Value Summary"
+
+)
+
+```
+
+### Observation
+
+The table identifies variables containing missing observations. These missing values will be treated during the preprocessing stage.
+
+---
+
+## Dataset Provenance
+
+**Source**
+
+Liver Patient Dataset obtained from a publicly available medical repository.
+
+**Collection Method**
+
+The dataset consists of laboratory measurements collected during routine liver disease diagnosis.
+
+**Target Variable**
+
+Result
+
+**Problem Type**
+
+Binary Classification
+
+---
+
+## Dataset Limitations
+
+The dataset has several limitations that should be considered during analysis.
+
+- Some variables contain missing values.
+
+- The dataset may contain outliers because laboratory measurements naturally vary among patients.
+
+- Patient records originate from a limited population and therefore may not generalize to every healthcare system.
+
+- Clinical diagnosis should not rely solely on machine learning predictions.
+
+---
+
+# End of Section 2
+
+The next section will perform a complete Exploratory Data Analysis (EDA), including:
+
+- Distribution analysis
+- Histograms
+- Bar charts
+- Density plots
+- Scatter plots
+- Boxplots
+- Correlation heatmap
+- Skewness analysis
+- Group summaries
+- Key findings
+
+
+
+# Section 3 – Exploratory Data Analysis
+
+Exploratory Data Analysis (EDA) is performed to understand the characteristics of the dataset before preprocessing and modelling. This section investigates the distributions of variables, relationships among features, and patterns associated with liver disease.
+
+---
+
+## Target Variable Distribution
+
+```{r}
+library(janitor)
+
+liver <- liver %>%
+  clean_names()
+
+```
+
+```{r}
+
+ggplot(liver,
+       aes(x=factor(result),
+           fill=factor(result)))+
+
+geom_bar()+
+
+labs(
+title="Distribution of Liver Disease Cases",
+x="Result",
+y="Number of Patients",
+fill="Class"
+)+
+
+theme_minimal(base_size=14)
+
+```
+
+### Observation
+
+This chart shows the distribution of the target classes. If one class contains considerably more observations than the other, class imbalance should be considered during model evaluation.
+
+---
+
+## Gender Distribution
+
+```{r}
+
+ggplot(liver,
+aes(gender_of_the_patient,
+fill=gender_of_the_patient))+
+
+geom_bar()+
+
+theme_minimal(base_size=14)+
+
+labs(
+title="Distribution of Patient Gender",
+x="Gender",
+y="Count"
+)
+
+```
+
+### Observation
+
+The dataset contains both male and female patients. Understanding demographic distribution helps identify possible sampling bias.
+
+---
+
+## Numeric Variables
+
+```{r}
+
+numeric_data <-
+
+liver %>%
+
+select(where(is.numeric))
+
+names(numeric_data)
+
+```
+
+---
+
+## Histograms
+
+```{r}
+
+for(i in names(numeric_data)){
+
+print(
+
+ggplot(
+
+liver,
+
+aes(x=.data[[i]])
+
+)+
+
+geom_histogram(
+
+bins=30,
+
+fill="steelblue",
+
+color="white"
+
+)+
+
+theme_minimal(base_size=13)+
+
+labs(
+
+title=paste("Distribution of",i),
+
+x=i,
+
+y="Frequency"
+
+)
+
+)
+
+}
+
+```
+
+### Observation
+
+Histograms reveal the overall distribution of each laboratory measurement. Variables exhibiting strong skewness may require transformation before modelling.
+
+---
+
+## Density Plots
+
+```{r}
+
+for(i in names(numeric_data)){
+
+print(
+
+ggplot(
+
+liver,
+
+aes(
+
+x=.data[[i]]
+
+)
+
+)+
+
+geom_density(
+
+fill="lightblue",
+
+alpha=0.6
+
+)+
+
+theme_minimal(base_size=13)+
+
+labs(
+
+title=paste("Density Plot:",i)
+
+)
+
+)
+
+}
+
+```
+
+### Observation
+
+Density plots provide a smoother representation of variable distributions and help identify multimodal patterns.
+
+---
+
+## Boxplots
+
+```{r}
+
+predictors <-
+
+setdiff(
+
+names(numeric_data),
+
+"result"
+
+)
+
+for(i in predictors){
+
+print(
+
+ggplot(
+
+liver,
+
+aes(
+
+factor(result),
+
+.data[[i]],
+
+fill=factor(result)
+
+)
+
+)+
+
+geom_boxplot(
+
+alpha=0.8
+
+)+
+
+theme_minimal(base_size=13)+
+
+labs(
+
+title=paste(i,"vs Result"),
+
+x="Result",
+
+y=i
+
+)
+
+)
+
+}
+
+```
+
+### Observation
+
+Boxplots illustrate how laboratory measurements differ between patients with and without liver disease while also highlighting potential outliers.
+
+---
+
+## Scatter Plot Matrix
+
+```{r}
+
+GGally::ggpairs(
+
+numeric_data %>%
+
+sample_n(
+
+min(500,n())
+
+)
+
+)
+
+```
+
+### Observation
+
+The scatter plot matrix illustrates pairwise relationships among numerical variables and highlights possible correlations.
+
+---
+
+## Correlation Matrix
+
+```{r}
+
+correlation_matrix <-
+
+cor(
+
+numeric_data,
+
+use="complete.obs"
+
+)
+
+ggcorrplot(
+
+correlation_matrix,
+
+type="lower",
+
+lab=TRUE,
+
+lab_size=3
+
+)
+
+```
+
+### Observation
+
+Strong positive and negative correlations may indicate redundant variables or multicollinearity.
+
+---
+
+## Correlation Table
+
+```{r}
+
+correlation_matrix
+
+```
+
+### Observation
+
+Variables with correlation coefficients above ±0.80 should be examined during feature selection.
+
+---
+
+## Skewness Analysis
+
+```{r}
+
+skewness_table <-
+
+data.frame(
+
+Variable=names(numeric_data),
+
+Skewness=sapply(
+
+numeric_data,
+
+moments::skewness,
+
+na.rm=TRUE
+
+)
+
+)
+
+kable(
+
+skewness_table,
+
+digits=3
+
+)
+
+```
+
+### Observation
+
+Variables with skewness greater than ±1 are considered highly skewed and may benefit from logarithmic or Box-Cox transformations.
+
+---
+
+## Age Distribution by Disease
+
+```{r}
+
+ggplot(
+
+liver,
+
+aes(
+
+age_of_the_patient,
+
+fill=factor(result)
+
+)
+
+)+
+
+geom_histogram(
+
+position="identity",
+
+alpha=0.6,
+
+bins=30
+
+)+
+
+theme_minimal(base_size=13)+
+
+labs(
+
+title="Age Distribution by Liver Disease Status"
+
+)
+
+```
+
+### Observation
+
+This visualization illustrates whether liver disease occurs more frequently within particular age groups.
+
+---
+
+## Bilirubin Distribution
+
+```{r}
+
+ggplot(
+
+liver,
+
+aes(
+
+total_bilirubin,
+
+fill=factor(result)
+
+)
+
+)+
+
+geom_density(
+
+alpha=0.5
+
+)+
+
+theme_minimal(base_size=13)+
+
+labs(
+
+title="Total Bilirubin Distribution"
+
+)
+
+```
+
+### Observation
+
+Patients diagnosed with liver disease generally exhibit higher bilirubin levels, indicating bilirubin is likely to be an important predictive feature.
+
+---
+
+## Group Summary
+
+```{r}
+
+liver %>%
+
+group_by(result) %>%
+
+summarise(
+
+across(
+
+where(is.numeric),
+
+list(
+
+Mean=mean,
+
+Median=median,
+
+SD=sd
+
+),
+
+na.rm=TRUE
+
+)
+
+)
+
+```
+
+### Observation
+
+Grouped summary statistics reveal how laboratory measurements differ between patients with and without liver disease.
+
+---
+
+## Interesting Finding
+```{r}
+names(liver)
+
+```
+
+```{r}
+
+ggplot(
+  liver,
+  aes(
+    x = a_g_ratio_albumin_and_globulin_ratio,
+    fill = factor(result)
+  )
+) +
+  geom_density(alpha = 0.5) +
+  theme_minimal(base_size = 14) +
+  labs(
+    title = "Albumin/Globulin Ratio by Disease Status",
+    x = "A/G Ratio",
+    y = "Density",
+    fill = "Result"
+  )
+
+
+```
+
+### Observation
+
+The Albumin-to-Globulin Ratio demonstrates noticeable separation between the two classes, suggesting that it may be one of the strongest predictors of liver disease.
+
+---
+
+# End of Section 3
+
+The exploratory analysis indicates that several laboratory measurements differ substantially between healthy individuals and liver disease patients. Multiple variables exhibit skewed distributions and outliers, supporting the need for preprocessing before predictive modelling.
+
+
+
+# Section 4 – Data Preprocessing & Feature Engineering
+
+Data preprocessing prepares the dataset for machine learning by improving data quality and reducing noise. This section handles missing values, detects and treats outliers, encodes categorical variables, scales numerical features, engineers new variables, and performs feature selection.
+
+---
+
+## Missing Value Analysis
+
+```{r}
+
+missing_summary <- data.frame(
+  Variable = names(liver),
+  Missing = colSums(is.na(liver)),
+  Percentage = round(
+    colSums(is.na(liver)) / nrow(liver) * 100,
+    2
+  )
+)
+
+kable(
+  missing_summary,
+  caption = "Missing Value Summary"
+)
+
+```
+
+### Observation
+
+The summary identifies variables containing missing observations. Numerical variables will be imputed using the median because it is robust to outliers.
+
+---
+
+## Missing Value Treatment
+
+```{r}
+
+liver_clean <- liver
+
+numeric_columns <-
+  names(liver_clean)[
+    sapply(liver_clean,is.numeric)
+  ]
+
+for(i in numeric_columns){
+
+  liver_clean[[i]][
+    is.na(liver_clean[[i]])
+  ] <-
+    median(
+      liver_clean[[i]],
+      na.rm=TRUE
+    )
+
+}
+
+```
+
+### Observation
+
+Median imputation preserves the distribution of numerical variables while minimizing the influence of extreme values.
+
+---
+
+## Verify Missing Values
+
+```{r}
+
+colSums(is.na(liver_clean))
+
+```
+
+### Observation
+
+All missing numerical values have been successfully treated.
+
+---
+
+## Convert Variables to Factors
+
+```{r}
+
+liver_clean$gender_of_the_patient <-
+  as.factor(
+    liver_clean$gender_of_the_patient
+  )
+
+liver_clean$result <-
+  as.factor(
+    liver_clean$result
+  )
+
+str(liver_clean)
+
+```
+
+### Observation
+
+Categorical variables have been converted into factors to support statistical analysis and machine learning algorithms.
+
+---
+
+# Outlier Detection
+
+## IQR Method
+
+```{r}
+
+detect_outliers <- function(x){
+
+  if(!is.numeric(x)){
+    return(NA)
+  }
+
+  Q1 <- quantile(x, 0.25, na.rm = TRUE)
+  Q3 <- quantile(x, 0.75, na.rm = TRUE)
+  IQR_Value <- IQR(x, na.rm = TRUE)
+
+  lower <- Q1 - 1.5 * IQR_Value
+  upper <- Q3 + 1.5 * IQR_Value
+
+  sum(x < lower | x > upper, na.rm = TRUE)
+}
+
+outlier_table <-
+data.frame(
+
+Variable=numeric_columns,
+
+Outliers=sapply(
+
+liver_clean[numeric_columns],
+
+detect_outliers
+
+)
+
+)
+
+kable(outlier_table)
+
+```
+
+### Observation
+
+Several biochemical variables contain extreme observations, which is expected in clinical datasets.
+
+---
+
+# Outlier Treatment
+
+## Winsorization
+
+```{r}
+winsorize <- function(x){
+
+  if(!is.numeric(x)){
+    return(x)
+  }
+
+  Q1 <- quantile(x, 0.25, na.rm = TRUE)
+  Q3 <- quantile(x, 0.75, na.rm = TRUE)
+  IQR_Value <- IQR(x, na.rm = TRUE)
+
+  lower <- Q1 - 1.5 * IQR_Value
+  upper <- Q3 + 1.5 * IQR_Value
+
+  x[x < lower] <- lower
+  x[x > upper] <- upper
+
+  return(x)
+}
+
+for(i in numeric_columns){
+
+liver_clean[[i]] <-
+winsorize(
+liver_clean[[i]]
+)
+
+}
+
+```
+
+### Observation
+
+Extreme values were capped rather than removed to preserve valuable patient records.
+
+---
+
+# Boxplots After Treatment
+
+```{r}
+
+predictors <-
+setdiff(
+numeric_columns,
+"result"
+)
+
+for(i in predictors){
+
+print(
+
+ggplot(
+
+liver_clean,
+
+aes(
+
+factor(result),
+
+.data[[i]],
+
+fill=factor(result)
+
+)
+
+)+
+
+geom_boxplot()+
+
+theme_minimal()
+
+)
+
+}
+
+```
+
+### Observation
+
+The influence of extreme observations has been reduced while maintaining the overall distribution.
+
+---
+
+# Dummy Encoding
+```{r}
+rm(dummy_model, encoded_data)
+
+liver_clean$gender_of_the_patient <- as.factor(liver_clean$gender_of_the_patient)
+liver_clean$result <- as.factor(liver_clean$result)
+
+str(liver_clean)
+```
+```{r}
+dummy_model <- dummyVars(
+  result ~ .,
+  data = liver_clean
+)
+```
+
+```{r}
+library(caret)
+
+# Create dummy variables only for predictor columns
+dummy_model <- dummyVars(
+  ~ .,
+  data = liver_clean[, names(liver_clean) != "result"]
+)
+
+# Transform predictors
+encoded_predictors <- predict(
+  dummy_model,
+  newdata = liver_clean
+)
+
+encoded_predictors <- as.data.frame(encoded_predictors)
+
+# Add target variable back
+encoded_data <- cbind(
+  encoded_predictors,
+  result = liver_clean$result
+)
+
+str(encoded_data)
+
+```
+
+### Observation
+
+Categorical variables have been transformed into numerical features suitable for machine learning.
+
+---
+
+# Feature Scaling
+
+```{r}
+
+scaled_features <-
+
+scale(
+
+encoded_data %>%
+
+select(-result)
+
+)
+
+scaled_data <-
+
+data.frame(
+
+scaled_features
+
+)
+
+scaled_data$result <-
+
+encoded_data$result
+
+```
+
+### Observation
+
+Standardization ensures every predictor contributes equally during model training.
+
+---
+
+# Feature Engineering
+
+## Feature 1 – Bilirubin Ratio
+
+```{r}
+
+liver_clean$bilirubin_ratio <-
+
+liver_clean$direct_bilirubin/
+
+(
+
+liver_clean$total_bilirubin+
+
+0.001
+
+)
+
+```
+
+### Observation
+
+This ratio reflects the proportion of direct bilirubin relative to total bilirubin and may improve disease prediction.
+
+---
+
+## Feature 2 – Liver Enzyme Index
+
+```{r}
+
+liver_clean$liver_enzyme_index <-
+
+(
+
+liver_clean$sgpt_alamine_aminotransferase+
+
+liver_clean$sgot_aspartate_aminotransferase+
+
+liver_clean$alkphos_alkaline_phosphotase
+
+)/3
+
+```
+
+### Observation
+
+This engineered variable summarizes overall liver enzyme activity.
+
+---
+
+## Feature 3 – Protein Difference
+
+```{r}
+
+liver_clean$protein_difference <-
+
+liver_clean$total_protiens-
+
+liver_clean$alb_albumin
+
+```
+
+### Observation
+
+Protein Difference estimates the non-albumin protein component and may contain clinically useful information.
+
+---
+
+# Correlation Analysis
+
+```{r}
+
+feature_numeric <-
+
+liver_clean %>%
+
+select(
+
+where(is.numeric)
+
+)
+
+cor_matrix <-
+
+cor(
+
+feature_numeric
+
+)
+
+ggcorrplot(
+
+cor_matrix,
+
+type="lower",
+
+lab=TRUE
+
+)
+
+```
+
+### Observation
+
+Highly correlated variables were identified before feature selection.
+
+---
+
+# Feature Selection
+
+```{r}
+
+high_corr <-
+
+findCorrelation(
+
+cor_matrix,
+
+cutoff=.90
+
+)
+
+selected_features <-
+
+feature_numeric[,-high_corr]
+
+selected_features$
+
+gender_of_the_patient <-
+
+liver_clean$
+
+gender_of_the_patient
+
+selected_features$result <-
+
+liver_clean$result
+
+```
+
+### Observation
+
+Removing highly correlated predictors reduces redundancy and improves model interpretability.
+
+---
+
+# Final Dataset
+
+```{r}
+
+dim(selected_features)
+
+str(selected_features)
+
+skim(selected_features)
+
+```
+
+### Observation
+
+The final dataset is now cleaned, engineered, and ready for dimensionality reduction and predictive modelling.
+
+---
+
+# Save Processed Dataset
+
+```{r}
+
+write.csv(
+
+selected_features,
+
+"cleaned_liver_dataset.csv",
+
+row.names=FALSE
+
+)
+
+```
+
+### Observation
+
+The processed dataset has been exported and will be used in the modelling stage.
+
+# Conclusion
+
+This phase of the project successfully completed the initial stages of the data science workflow using the Liver Patient Dataset. The dataset was imported and inspected to understand its structure, variables, and overall quality. Exploratory Data Analysis (EDA) was performed to examine the distribution of variables, identify relationships between features, and gain insights into factors associated with liver disease.
+
+The preprocessing stage improved the quality of the dataset by handling missing values, detecting and treating outliers, converting categorical variables into appropriate formats, and standardizing numerical features. In addition, new features were engineered to capture meaningful clinical information that may improve predictive performance.
+
+The resulting dataset is clean, consistent, and suitable for further analysis. It provides a strong foundation for the next phase of the project, which will focus on Principal Component Analysis (PCA), machine learning model development, and performance evaluation.
